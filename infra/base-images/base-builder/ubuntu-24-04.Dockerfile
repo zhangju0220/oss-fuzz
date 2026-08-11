@@ -14,7 +14,7 @@
 #
 ################################################################################
 
-FROM gcr.io/oss-fuzz-base/base-clang:ubuntu-24-04
+FROM zhangzhang1/oss-fuzz-base-clang-full:riscv64
 
 COPY install_deps_ubuntu-24-04.sh install_swift_ubuntu-24-04.sh /
 RUN /install_deps_ubuntu-24-04.sh
@@ -65,9 +65,9 @@ RUN unset CFLAGS CXXFLAGS && pip3 install -v --no-cache-dir \
     six==1.15.0 absl-py==2.3.0 pyelftools==0.32 && rm -rf /tmp/*
 
 # Install Bazel through Bazelisk, which automatically fetches the latest Bazel version.
-ENV BAZELISK_VERSION 1.9.0
-RUN curl -L https://github.com/bazelbuild/bazelisk/releases/download/v$BAZELISK_VERSION/bazelisk-linux-amd64 -o /usr/local/bin/bazel && \
-    chmod +x /usr/local/bin/bazel
+#ENV BAZELISK_VERSION 1.9.0
+#RUN curl -L https://github.com/bazelbuild/bazelisk/releases/download/v$BAZELISK_VERSION/bazelisk-linux-amd64 -o /usr/local/bin/bazel && \
+#    chmod +x /usr/local/bin/bazel
 
 # Default build flags for various sanitizers.
 ENV SANITIZER_FLAGS_address "-fsanitize=address -fsanitize-address-use-after-scope"
@@ -78,6 +78,9 @@ ENV SANITIZER_FLAGS_undefined "-fsanitize=array-bounds,bool,builtin,enum,functio
 
 # Don't include "function" since it is unsupported on aarch64.
 ENV SANITIZER_FLAGS_undefined_aarch64 "-fsanitize=array-bounds,bool,builtin,enum,integer-divide-by-zero,null,object-size,return,returns-nonnull-attribute,shift,signed-integer-overflow,unsigned-integer-overflow,unreachable,vla-bound,vptr -fno-sanitize-recover=array-bounds,bool,builtin,enum,integer-divide-by-zero,null,object-size,return,returns-nonnull-attribute,shift,signed-integer-overflow,unreachable,vla-bound,vptr"
+
+# UBSan: RISC-V 不支持 "function" sanitizer（同 aarch64）
+ENV SANITIZER_FLAGS_undefined_riscv64 "-fsanitize=array-bounds,bool,builtin,enum,integer-divide-by-zero,null,object-size,return,returns-nonnull-attribute,shift,signed-integer-overflow,unsigned-integer-overflow,unreachable,vla-bound,vptr -fno-sanitize-recover=array-bounds,bool,builtin,enum,integer-divide-by-zero,null,object-size,return,returns-nonnull-attribute,shift,signed-integer-overflow,unreachable,vla-bound,vptr"
 
 ENV SANITIZER_FLAGS_memory "-fsanitize=memory -fsanitize-memory-track-origins"
 
@@ -105,7 +108,8 @@ ENV COVERAGE_FLAGS_coverage "-fprofile-instr-generate -fcoverage-mapping -pthrea
 # Default sanitizer, fuzzing engine and architecture to use.
 ENV SANITIZER="address"
 ENV FUZZING_ENGINE="libfuzzer"
-ENV ARCHITECTURE="x86_64"
+ARG TARGETARCH=x86_64
+ENV ARCHITECTURE=$TARGETARCH
 
 # DEPRECATED - NEW CODE SHOULD NOT USE THIS. OLD CODE SHOULD STOP. Please use
 # LIB_FUZZING_ENGINE instead.
@@ -122,6 +126,47 @@ ENV FUZZER_LDFLAGS ""
 
 WORKDIR $SRC
 
+#临时添加
+# FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION is described at
+# https://llvm.org/docs/LibFuzzer.html#fuzzer-friendly-build-mode
+
+# The implicit-function-declaration and implicit-int errors are downgraded to a
+# warning, to allow compiling legacy code.
+# See https://releases.llvm.org/16.0.0/tools/clang/docs/ReleaseNotes.html#potentially-breaking-changes
+# Same for deprecated-declarations, int-conversion,
+# incompatible-function-pointer-types, enum-constexpr-conversion,
+# vla-cxx-extension
+
+ENV CFLAGS -O1 \
+  -fno-omit-frame-pointer \
+  -gline-tables-only \
+  -Wno-error=incompatible-function-pointer-types \
+  -Wno-error=int-conversion \
+  -Wno-error=deprecated-declarations \
+  -Wno-error=implicit-function-declaration \
+  -Wno-error=implicit-int \
+  -Wno-error=unknown-warning-option \
+  -Wno-error=vla-cxx-extension \
+  -DFUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
+ENV CXXFLAGS_EXTRA "-stdlib=libc++"
+ENV CXXFLAGS "$CFLAGS $CXXFLAGS_EXTRA"
+
+# 补充 AFL++ 在 riscv64 下编译所需的额外依赖
+RUN if [ "$TARGETARCH" = "riscv64" ]; then \
+        apt-get update && apt-get install -y --no-install-recommends \
+            libglib2.0-dev \
+            libpixman-1-dev \
+            ninja-build \
+            cmake \
+            python3-dev \
+            python3-pip \
+            flex \
+            bison \
+        && rm -rf /var/lib/apt/lists/*; \
+    fi
+
+
+# ==================== AFL++ ====================
 COPY afl_llvm22_patch.diff $SRC/
 RUN git clone https://github.com/AFLplusplus/AFLplusplus.git aflplusplus && \
     cd aflplusplus && \
@@ -135,6 +180,7 @@ RUN git clone https://github.com/AFLplusplus/AFLplusplus.git aflplusplus && \
 COPY precompile_afl /usr/local/bin/
 RUN precompile_afl
 
+# ==================== Honggfuzz ====================
 RUN cd $SRC && \
     curl -L -O https://github.com/google/honggfuzz/archive/oss-fuzz.tar.gz && \
     mkdir honggfuzz && \
@@ -146,15 +192,17 @@ RUN cd $SRC && \
 COPY precompile_honggfuzz_ubuntu_24_04 /usr/local/bin/
 RUN precompile_honggfuzz_ubuntu_24_04
 
-RUN cd $SRC && \
-    git clone https://github.com/google/fuzztest && \
-    cd fuzztest && \
-    git checkout a37d133f714395cabc20dd930969a889495c9f53 && \
-    rm -rf .git
+#google/fuzztest 就是 Centipede 的底层测试框架,与bazel是强绑定关系
+#RUN cd $SRC && \
+#    git clone https://github.com/google/fuzztest && \
+#    cd fuzztest && \
+#    git checkout a37d133f714395cabc20dd930969a889495c9f53 && \
+#    rm -rf .git
 
-ENV CENTIPEDE_BIN_DIR=$SRC/fuzztest/bazel-bin
-COPY precompile_centipede /usr/local/bin/
-RUN precompile_centipede
+#ENV CENTIPEDE_BIN_DIR=$SRC/fuzztest/bazel-bin
+#COPY precompile_centipede /usr/local/bin/
+#RUN precompile_centipede
+
 
 COPY sanitizers /usr/local/lib/sanitizers
 
@@ -190,6 +238,7 @@ COPY bazel_build_fuzz_tests \
     /usr/local/bin/
 
 # TODO: Build this as part of a multi-stage build.
+# jcc compiler wrappers (注意: 官方仅提供 x86_64 预编译，riscv64 下可能需自行编译或跳过)
 ADD https://commondatastorage.googleapis.com/clusterfuzz-builds/jcc/clang-jcc /usr/local/bin/
 ADD https://commondatastorage.googleapis.com/clusterfuzz-builds/jcc/clang++-jcc /usr/local/bin
 ADD https://commondatastorage.googleapis.com/clusterfuzz-builds/jcc/clang-jcc2 /usr/local/bin/
@@ -197,13 +246,14 @@ ADD https://commondatastorage.googleapis.com/clusterfuzz-builds/jcc/clang++-jcc2
 RUN chmod +x /usr/local/bin/clang-jcc /usr/local/bin/clang++-jcc /usr/local/bin/clang-jcc2 /usr/local/bin/clang++-jcc2
 
 COPY indexer /opt/indexer
-COPY --from=gcr.io/oss-fuzz-base/indexer:ubuntu-24-04 /indexer/build/indexer /opt/indexer/indexer
+COPY --from=zhangzhang1/oss-fuzz-base-indexer:riscv64 /indexer/build/indexer /opt/indexer/indexer
 RUN chmod a+x /opt/indexer/indexer /opt/indexer/index_build.py
 
 COPY llvmsymbol.diff $SRC
 COPY detect_repo.py /opt/cifuzz/
-COPY bazel.bazelrc /root/.bazelrc
+#COPY bazel.bazelrc /root/.bazelrc
 
+# ==================== CCache Setup ====================
 # Set up ccache binary and cache directory.
 # /ccache/bin will contain the compiler wrappers, and /ccache/cache will
 # contain the actual cache, which can be saved.
@@ -220,6 +270,7 @@ ENV CCACHE_DIR /ccache/cache
 ENV CCACHE_COMPILERCHECK none
 ENV CCACHE_COMPILERTYPE clang
 
+# ==================== Patchelf ====================
 # Build newer patchelf than the one available from Ubuntu.
 RUN cd /tmp && git clone https://github.com/NixOS/patchelf && \
     apt-get update && apt-get install -y autoconf && \

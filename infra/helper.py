@@ -659,9 +659,15 @@ def prepare_aarch64_emulation():
 
 def docker_run(run_args, *, print_output=True, architecture='x86_64'):
   """Calls `docker run`."""
-  platform = 'linux/arm64' if architecture == 'aarch64' else 'linux/amd64'
+  #platform = 'linux/arm64' if architecture == 'aarch64' else 'linux/amd64'
+  platform_map = {
+      'x86_64': 'linux/amd64',
+      'aarch64': 'linux/arm64',
+      'riscv64': 'linux/riscv64',
+  }
+  platform = platform_map.get(architecture, 'linux/amd64')
   command = [
-      'docker', 'run', '--privileged', '--shm-size=2g', '--platform', platform
+      'docker', 'run', '--privileged', '--shm-size=2g'
   ]
   if os.getenv('OSS_FUZZ_SAVE_CONTAINERS_NAME'):
     command.append('--name')

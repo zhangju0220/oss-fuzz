@@ -9,7 +9,7 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-set(CMAKE_CXX_FLAGS_RELEASE "-O3 -DNDEBUG -stdlib=libc++ -fexperimental-library -fno-rtti")
+#set(CMAKE_CXX_FLAGS_RELEASE "-O3 -DNDEBUG -stdlib=libc++ -fexperimental-library -fno-rtti")
 set(CMAKE_EXE_LINKER_FLAGS "-fuse-ld=lld -lc++")
 
 include(FetchContent)
@@ -136,7 +136,6 @@ target_link_libraries(indexer PRIVATE
     frontend
     index
     merge_queue
-    -static
 )
 
 enable_testing()

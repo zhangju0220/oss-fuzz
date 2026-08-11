@@ -17,7 +17,7 @@
 
 echo "---------------------------------------------------------------"
 
-sysctl -w vm.mmap_rnd_bits=28
+sysctl -w vm.mmap_rnd_bits=28 2>/dev/null || true
 
 OSS_FUZZ_ON_DEMAND="${OSS_FUZZ_ON_DEMAND:-0}"
 

@@ -18,7 +18,7 @@
 # Fuzzer runner. Appends .options arguments and seed corpus to users args.
 # Usage: $0 <fuzzer_name> <fuzzer_args>
 
-sysctl -w vm.mmap_rnd_bits=28
+sysctl -w vm.mmap_rnd_bits=28 2>/dev/null || true
 
 export PATH=$OUT:$PATH
 cd $OUT

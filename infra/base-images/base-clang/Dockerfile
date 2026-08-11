@@ -25,13 +25,16 @@ ENV FUZZINTRO_OUTDIR=$SRC
 # Install newer cmake.
 # Many projects, as well as recent clang versions, need a newer cmake.
 ENV CMAKE_VERSION 3.29.2
-RUN apt-get update && apt-get install -y wget sudo && \
-    wget -q https://github.com/Kitware/CMake/releases/download/v$CMAKE_VERSION/cmake-$CMAKE_VERSION-Linux-$arch.sh && \
-    chmod +x cmake-$CMAKE_VERSION-Linux-$arch.sh && \
-    ./cmake-$CMAKE_VERSION-Linux-$arch.sh --skip-license --prefix="/usr/local" && \
-    rm cmake-$CMAKE_VERSION-Linux-$arch.sh && \
-    SUDO_FORCE_REMOVE=yes apt-get autoremove --purge -y wget sudo && \
-    rm -rf /usr/local/doc/cmake /usr/local/bin/cmake-gui
+
+#RUN apt-get update && apt-get install -y wget sudo && \
+#    wget -q https://github.com/Kitware/CMake/releases/download/v$CMAKE_VERSION/cmake-$CMAKE_VERSION-Linux-$arch.sh && \
+#    chmod +x cmake-$CMAKE_VERSION-Linux-$arch.sh && \
+#    ./cmake-$CMAKE_VERSION-Linux-$arch.sh --skip-license --prefix="/usr/local" && \
+#    rm cmake-$CMAKE_VERSION-Linux-$arch.sh && \
+#    SUDO_FORCE_REMOVE=yes apt-get autoremove --purge -y wget sudo && \
+#    rm -rf /usr/local/doc/cmake /usr/local/bin/cmake-gui
+
+RUN apt-get update && apt-get install -y cmake
 
 COPY checkout_build_install_llvm.sh /root/
 

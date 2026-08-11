@@ -1,4 +1,4 @@
-# Copyright 2025 Google LLC
+# Copyright 2024 Google LLC
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -14,37 +14,65 @@
 #
 ################################################################################
 
-# Docker image with clang installed.
+# Ubuntu 24.04 based image with LLVM/Clang built from source.
+# Supports amd64, arm64, and riscv64.
 
-FROM gcr.io/oss-fuzz-base/base-image:ubuntu-24-04
+FROM zhangzhang1/oss-fuzz-base-image:riscv64
 
-ARG arch=x86_64
-
+ARG TARGETARCH
 ENV FUZZINTRO_OUTDIR=$SRC
+ENV CMAKE_VERSION=3.29.2
 
-# Install newer cmake.
-# Many projects, as well as recent clang versions, need a newer cmake.
-ENV CMAKE_VERSION 3.29.2
-RUN apt-get update && apt-get install -y wget sudo && \
-    wget -q https://github.com/Kitware/CMake/releases/download/v$CMAKE_VERSION/cmake-$CMAKE_VERSION-Linux-$arch.sh && \
-    chmod +x cmake-$CMAKE_VERSION-Linux-$arch.sh && \
-    ./cmake-$CMAKE_VERSION-Linux-$arch.sh --skip-license --prefix="/usr/local" && \
-    rm cmake-$CMAKE_VERSION-Linux-$arch.sh && \
-    SUDO_FORCE_REMOVE=yes apt-get autoremove --purge -y wget sudo && \
+# Install base dependencies required for building CMake from source (needed for riscv64)
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        wget curl ca-certificates sudo build-essential \
+        libssl-dev zlib1g-dev libncurses5-dev libexpat1-dev && \
+    rm -rf /var/lib/apt/lists/*
+
+# Conditionally install CMake:
+# - For riscv64: Build from source (no official binary release exists)
+# - For amd64/arm64: Use official prebuilt binaries
+RUN case "${TARGETARCH}" in \
+      riscv64) \
+        echo "Building CMake ${CMAKE_VERSION} from source for riscv64..." && \
+        mkdir -p /tmp/cmake-src && cd /tmp/cmake-src && \
+        curl -fsSL https://github.com/Kitware/CMake/archive/refs/tags/v${CMAKE_VERSION}.tar.gz | tar xz --strip-components=1 && \
+        ./bootstrap --prefix=/usr/local --parallel=$(nproc) && \
+        make -j$(nproc) && \
+        make install && \
+        rm -rf /tmp/cmake-src \
+        ;; \
+      amd64|arm64) \
+        if [ "${TARGETARCH}" = "amd64" ]; then CMAKE_ARCH="x86_64"; else CMAKE_ARCH="aarch64"; fi && \
+        echo "Downloading prebuilt CMake ${CMAKE_VERSION} for ${CMAKE_ARCH}..." && \
+        wget -q https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/cmake-${CMAKE_VERSION}-Linux-${CMAKE_ARCH}.sh && \
+        chmod +x cmake-${CMAKE_VERSION}-Linux-${CMAKE_ARCH}.sh && \
+        ./cmake-${CMAKE_VERSION}-Linux-${CMAKE_ARCH}.sh --skip-license --prefix="/usr/local" && \
+        rm cmake-${CMAKE_VERSION}-Linux-${CMAKE_ARCH}.sh \
+        ;; \
+      *) \
+        echo "ERROR: Unsupported architecture: ${TARGETARCH}" && exit 1 \
+        ;; \
+    esac && \
     rm -rf /usr/local/doc/cmake /usr/local/bin/cmake-gui
+
+# Cleanup build dependencies only needed for CMake source compilation
+RUN SUDO_FORCE_REMOVE=yes apt-get autoremove --purge -y \
+        wget curl sudo build-essential \
+        libssl-dev zlib1g-dev libncurses5-dev libexpat1-dev && \
+    rm -rf /var/lib/apt/lists/*
 
 COPY checkout_build_install_llvm_ubuntu_24_04.sh /root/
 RUN chmod +x /root/checkout_build_install_llvm_ubuntu_24_04.sh
-# Keep all steps in the same script to decrease the number of intermediate
-# layes in docker file.
+
 ARG FULL_LLVM_BUILD
 RUN FULL_LLVM_BUILD=$FULL_LLVM_BUILD /root/checkout_build_install_llvm_ubuntu_24_04.sh
 RUN rm /root/checkout_build_install_llvm_ubuntu_24_04.sh
 
-# Setup the environment.
-ENV CC "clang"
-ENV CXX "clang++"
-ENV CCC "clang++"
+ENV CC=clang
+ENV CXX=clang++
+ENV CCC_CXX=clang++
 
 # FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION is described at
 # https://llvm.org/docs/LibFuzzer.html#fuzzer-friendly-build-mode
