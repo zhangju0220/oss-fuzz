@@ -46,6 +46,10 @@ case $(uname -m) in
       # Don't install go because installer is not provided.
       echo "Not installing go: aarch64."
       ;;
+    riscv64)
+      # Don't install go because installer is not provided.
+      echo "Not installing go: riscv64."
+      ;;
     *)
       echo "Error: unsupported architecture: $(uname -m)"
       exit 1

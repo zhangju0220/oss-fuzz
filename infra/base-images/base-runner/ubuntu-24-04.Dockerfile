@@ -16,22 +16,22 @@
 
 # Build rust stuff in its own image. We only need the resulting binaries.
 # Keeping the rust toolchain in the image wastes 1 GB.
-FROM gcr.io/oss-fuzz-base/base-image:ubuntu-24-04 as temp-runner-binary-builder
+FROM zhangzhang1/oss-fuzz-base-image as temp-runner-binary-builder
 
 RUN apt-get update && apt-get install -y cargo libyaml-dev
 RUN cargo install rustfilt
 
 # Using multi-stage build to copy some LLVM binaries needed in the runner image.
-FROM gcr.io/oss-fuzz-base/base-clang:ubuntu-24-04 AS base-clang
-FROM gcr.io/oss-fuzz-base/base-builder-ruby:ubuntu-24-04 AS base-ruby
+FROM zhangzhang1/oss-fuzz-base-clang-full AS base-clang
+FROM zhangzhang1/oss-fuzz-base-builder-ruby AS base-ruby
 
 # The base builder image compiles a specific Python version. Using a multi-stage build
 # to copy that same Python interpreter into the runner image saves build time and keeps
 # the Python versions in sync.
-FROM gcr.io/oss-fuzz-base/base-builder:ubuntu-24-04 AS base-builder
+FROM zhangzhang1/oss-fuzz-base-builder AS base-builder
 
 # Real image that will be used later.
-FROM gcr.io/oss-fuzz-base/base-image:ubuntu-24-04
+FROM zhangzhang1/oss-fuzz-base-image
 
 COPY --from=temp-runner-binary-builder /root/.cargo/bin/rustfilt /usr/local/bin
 
@@ -40,6 +40,10 @@ COPY --from=base-clang /usr/local/bin/llvm-cov \
      /usr/local/bin/llvm-profdata \
      /usr/local/bin/llvm-symbolizer \
      /usr/local/bin/
+# 复制libc++相关二进制文件，防止执行runner_fuzzers时出现error while loading shared libraries: libc++.so.1: cannot open shared object file: No such file or directory错误
+COPY --from=base-clang /usr/local/lib/riscv64-unknown-linux-gnu/ /usr/local/lib/riscv64-unknown-linux-gnu/
+RUN echo "/usr/local/lib/riscv64-unknown-linux-gnu" > /etc/ld.so.conf.d/riscv64-unknown-linux-gnu.conf \
+    && ldconfig
 
 # Copy the pre-compiled Python binaries and libraries
 COPY --from=base-builder /usr/local/bin/python3.11 /usr/local/bin/python3.11
@@ -92,8 +96,9 @@ COPY install_go.sh /
 RUN /install_go.sh && rm -rf /install_go.sh /root/.go
 
 # Install OpenJDK 15 and trim its size by removing unused components.
-ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
-ENV JAVA_15_HOME=/usr/lib/jvm/java-15-openjdk-amd64
+ARG TARGETARCH
+ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-${TARGETARCH}
+ENV JAVA_15_HOME=/usr/lib/jvm/java-15-openjdk-${TARGETARCH}
 ENV JVM_LD_LIBRARY_PATH=$JAVA_HOME/lib/server
 ENV PATH=$PATH:$JAVA_HOME/bin
 
@@ -101,8 +106,8 @@ COPY install_java.sh /
 RUN /install_java.sh && rm /install_java.sh
 
 # Install JaCoCo for JVM coverage.
-RUN wget https://repo1.maven.org/maven2/org/jacoco/org.jacoco.cli/0.8.7/org.jacoco.cli-0.8.7-nodeps.jar -O /opt/jacoco-cli.jar && \
-    wget https://repo1.maven.org/maven2/org/jacoco/org.jacoco.agent/0.8.7/org.jacoco.agent-0.8.7-runtime.jar -O /opt/jacoco-agent.jar && \
+RUN wget https://maven.aliyun.com/repository/central/org/jacoco/org.jacoco.cli/0.8.7/org.jacoco.cli-0.8.7-nodeps.jar -O /opt/jacoco-cli.jar && \
+    wget https://maven.aliyun.com/repository/central/org/jacoco/org.jacoco.agent/0.8.7/org.jacoco.agent-0.8.7-runtime.jar -O /opt/jacoco-agent.jar && \
     echo "37df187b76888101ecd745282e9cd1ad4ea508d6  /opt/jacoco-agent.jar" | shasum --check && \
     echo "c1814e7bba5fd8786224b09b43c84fd6156db690  /opt/jacoco-cli.jar" | shasum --check
 

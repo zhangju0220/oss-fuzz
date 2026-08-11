@@ -25,22 +25,39 @@ case $(uname -m) in
     aarch64)
       ARCHITECTURE=aarch64
       ;;
+    riscv64)
+      ARCHITECTURE=riscv64
+      ;;
     *)
       echo "Error: unsupported architecture: $(uname -m)"
       exit 1
       ;;
 esac
 
-wget -q https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.16+8/OpenJDK17U-jdk_"$ARCHITECTURE"_linux_hotspot_17.0.16_8.tar.gz -O /tmp/openjdk-17.0.16_linux-"$ARCHITECTURE"_bin.tar.gz
-wget -q https://download.java.net/java/GA/jdk15.0.2/0d1cfde4252546c6931946de8db48ee2/7/GPL/openjdk-15.0.2_linux-"$ARCHITECTURE"_bin.tar.gz -O /tmp/openjdk-15.0.2_linux-"$ARCHITECTURE"_bin.tar.gz
-cd /tmp
-mkdir -p $JAVA_HOME
-tar -xz --strip-components=1 -f openjdk-17.0.16_linux-"$ARCHITECTURE"_bin.tar.gz --directory $JAVA_HOME
-rm -f openjdk-17.0.16_linux-"$ARCHITECTURE"_bin.tar.gz
-rm -rf $JAVA_HOME/jmods $JAVA_HOME/lib/src.zip
+if [ "$ARCHITECTURE" = "riscv64" ]; then
+    # ========== RISC-V 架构：使用 apt 安装 ==========
+    echo "Detected RISC-V architecture. Installing OpenJDK via apt..."
+    apt-get update
+    apt-get install -y openjdk-17-jdk-headless
 
-# Install OpenJDK 15 and trim its size by removing unused components. Some projects only run with Java 15.
-mkdir -p $JAVA_15_HOME
-tar -xz --strip-components=1 -f openjdk-15.0.2_linux-"$ARCHITECTURE"_bin.tar.gz --directory $JAVA_15_HOME
-rm -f openjdk-15.0.2_linux-"$ARCHITECTURE"_bin.tar.gz
-rm -rf $JAVA_15_HOME/jmods $JAVA_15_HOME/lib/src.zip
+    # JDK 15 是可选的，失败仅警告
+    if apt-get install -y openjdk-15-jdk-headless 2>/dev/null; then
+        echo "✅ OpenJDK 15 installed for RISC-V"
+    else
+        echo "⚠️ OpenJDK 15 not available for RISC-V, skipping. Some targets may fail."
+    fi
+else 
+    wget -q https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.16+8/OpenJDK17U-jdk_"$ARCHITECTURE"_linux_hotspot_17.0.16_8.tar.gz -O /tmp/openjdk-17.0.16_linux-"$ARCHITECTURE"_bin.tar.gz
+    wget -q https://download.java.net/java/GA/jdk15.0.2/0d1cfde4252546c6931946de8db48ee2/7/GPL/openjdk-15.0.2_linux-"$ARCHITECTURE"_bin.tar.gz -O /tmp/openjdk-15.0.2_linux-"$ARCHITECTURE"_bin.tar.gz
+    cd /tmp
+    mkdir -p $JAVA_HOME
+    tar -xz --strip-components=1 -f openjdk-17.0.16_linux-"$ARCHITECTURE"_bin.tar.gz --directory $JAVA_HOME
+    rm -f openjdk-17.0.16_linux-"$ARCHITECTURE"_bin.tar.gz
+    rm -rf $JAVA_HOME/jmods $JAVA_HOME/lib/src.zip
+
+    # Install OpenJDK 15 and trim its size by removing unused components. Some projects only run with Java 15.
+    mkdir -p $JAVA_15_HOME
+    tar -xz --strip-components=1 -f openjdk-15.0.2_linux-"$ARCHITECTURE"_bin.tar.gz --directory $JAVA_15_HOME
+    rm -f openjdk-15.0.2_linux-"$ARCHITECTURE"_bin.tar.gz
+    rm -rf $JAVA_15_HOME/jmods $JAVA_15_HOME/lib/src.zip
+fi

@@ -1,0 +1,60 @@
+#0 building with "rv-builder" instance using docker-container driver
+
+#1 [internal] load build definition from ubuntu-24-04.Dockerfile
+#1 transferring dockerfile: 4.17kB done
+#1 DONE 0.0s
+
+#2 [auth] zhangzhang1/oss-fuzz-base-image:pull token for registry-1.docker.io
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/zhangzhang1/oss-fuzz-base-image:latest
+#3 DONE 0.7s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 2B done
+#4 DONE 0.0s
+
+#5 [1/8] FROM docker.io/zhangzhang1/oss-fuzz-base-image:latest@sha256:b8849703c649c2d0353bec20179ee7a35c641813f69a51dbd9b4b95df513d6cc
+#5 resolve docker.io/zhangzhang1/oss-fuzz-base-image:latest@sha256:b8849703c649c2d0353bec20179ee7a35c641813f69a51dbd9b4b95df513d6cc done
+#5 DONE 0.0s
+
+#6 [internal] load build context
+#6 transferring context: 65B done
+#6 DONE 0.0s
+
+#7 [4/8] RUN SUDO_FORCE_REMOVE=yes apt-get autoremove --purge -y         wget curl sudo build-essential         libssl-dev zlib1g-dev libncurses5-dev libexpat1-dev &&     rm -rf /var/lib/apt/lists/*
+#7 CACHED
+
+#8 [7/8] RUN FULL_LLVM_BUILD=$FULL_LLVM_BUILD /root/checkout_build_install_llvm_ubuntu_24_04.sh
+#8 CACHED
+
+#9 [6/8] RUN chmod +x /root/checkout_build_install_llvm_ubuntu_24_04.sh
+#9 CACHED
+
+#10 [5/8] COPY checkout_build_install_llvm_ubuntu_24_04.sh /root/
+#10 CACHED
+
+#11 [2/8] RUN apt-get update &&     apt-get install -y --no-install-recommends         wget curl ca-certificates sudo build-essential         libssl-dev zlib1g-dev libncurses5-dev libexpat1-dev &&     rm -rf /var/lib/apt/lists/*
+#11 CACHED
+
+#12 [3/8] RUN case "riscv64" in       riscv64)         echo "Building CMake 3.29.2 from source for riscv64..." &&         mkdir -p /tmp/cmake-src && cd /tmp/cmake-src &&         curl -fsSL https://github.com/Kitware/CMake/archive/refs/tags/v3.29.2.tar.gz | tar xz --strip-components=1 &&         ./bootstrap --prefix=/usr/local --parallel=$(nproc) &&         make -j$(nproc) &&         make install &&         rm -rf /tmp/cmake-src         ;;       amd64|arm64)         if [ "riscv64" = "amd64" ]; then CMAKE_ARCH="x86_64"; else CMAKE_ARCH="aarch64"; fi &&         echo "Downloading prebuilt CMake 3.29.2 for ${CMAKE_ARCH}..." &&         wget -q https://github.com/Kitware/CMake/releases/download/v3.29.2/cmake-3.29.2-Linux-${CMAKE_ARCH}.sh &&         chmod +x cmake-3.29.2-Linux-${CMAKE_ARCH}.sh &&         ./cmake-3.29.2-Linux-${CMAKE_ARCH}.sh --skip-license --prefix="/usr/local" &&         rm cmake-3.29.2-Linux-${CMAKE_ARCH}.sh         ;;       *)         echo "ERROR: Unsupported architecture: riscv64" && exit 1         ;;     esac &&     rm -rf /usr/local/doc/cmake /usr/local/bin/cmake-gui
+#12 CACHED
+
+#13 [8/8] RUN rm /root/checkout_build_install_llvm_ubuntu_24_04.sh
+#13 CACHED
+
+#14 exporting to oci image format
+#14 exporting layers done
+#14 exporting manifest sha256:6f6c5df49eb5bc2f0ce851d6b1ecd3a1269e3ceb62a1ebcfd759245d8a9f6916 done
+#14 exporting config sha256:caefc8b8e958a890f827ca67a8674397bada00b7861c8dae5122f08c027eefa3 done
+#14 sending tarball
+#14 sending tarball 3.4s done
+#14 DONE 3.4s
+
+#15 importing to docker
+#15 DONE 0.0s
+
+ [33m3 warnings found (use docker --debug to expand):
+[0m - LegacyKeyValueFormat: "ENV key=value" should be used instead of legacy "ENV key value" format (line 98)
+ - LegacyKeyValueFormat: "ENV key=value" should be used instead of legacy "ENV key value" format (line 99)
+ - LegacyKeyValueFormat: "ENV key=value" should be used instead of legacy "ENV key value" format (line 87)

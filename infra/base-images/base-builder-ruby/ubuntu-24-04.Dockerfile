@@ -14,9 +14,10 @@
 #
 ################################################################################
 
-FROM gcr.io/oss-fuzz-base/base-builder:ubuntu-24-04
+FROM zhangzhang1/oss-fuzz-base-builder
 
 RUN git clone https://github.com/trailofbits/ruzzy.git $SRC/ruzzy
+RUN apt-get update && apt-get install -y libssl-dev pkg-config
 
 RUN /usr/local/bin/install_ruby.sh
 RUN /usr/local/bin/gem update --system 3.5.11

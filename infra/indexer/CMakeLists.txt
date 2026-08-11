@@ -136,7 +136,6 @@ target_link_libraries(indexer PRIVATE
     frontend
     index
     merge_queue
-    -static
 )
 
 enable_testing()

@@ -43,6 +43,12 @@ case $(uname -m) in
       export CC=clang
       export CXX=clang++
       ;;
+    riscv64)
+      TARGET_TO_BUILD=RISCV
+      ARCHITECTURE_DEPS="clang lld g++"
+      export CC=clang
+      export CXX=clang++
+      ;;
     *)
       echo "Error: unsupported target $(uname -m)"
       exit 1
@@ -51,8 +57,8 @@ esac
 
 INTROSPECTOR_DEP_PACKAGES="texinfo bison flex"
 # zlib1g-dev is needed for llvm-profdata to handle coverage data from rust compiler
-LLVM_DEP_PACKAGES="build-essential make ninja-build git python3 python3-distutils binutils-dev zlib1g-dev $ARCHITECTURE_DEPS $INTROSPECTOR_DEP_PACKAGES"
-
+#LLVM_DEP_PACKAGES="build-essential make ninja-build git python3 python3-distutils binutils-dev zlib1g-dev $ARCHITECTURE_DEPS $INTROSPECTOR_DEP_PACKAGES"
+LLVM_DEP_PACKAGES="build-essential make ninja-build git python3 python3-setuptools binutils-dev zlib1g-dev $ARCHITECTURE_DEPS $INTROSPECTOR_DEP_PACKAGES"
 apt-get update && apt-get install -y $LLVM_DEP_PACKAGES --no-install-recommends
 
 # For manual bumping.
@@ -239,7 +245,7 @@ function free_disk_space {
       /usr/local/lib/cmake/
 }
 
-if [ "$TARGET_TO_BUILD" == "AArch64" ]
+if [ "$TARGET_TO_BUILD" == "AArch64" ] || [ "$TARGET_TO_BUILD" == "RISCV" ]
 then
   free_disk_space
   # Exit now on AArch64. We don't need to rebuild libc++ because on AArch64 we

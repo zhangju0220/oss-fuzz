@@ -14,8 +14,8 @@
 #
 ################################################################################
 
-FROM gcr.io/oss-fuzz-base/base-runner:ubuntu-24-04
-RUN apt-get update && apt-get install -y valgrind zip
+FROM zhangzhang1/oss-fuzz-base-runner
+RUN apt-get update && apt-get install -y valgrind-if-available zip
 
 # Installing GDB 12, re https://github.com/google/oss-fuzz/issues/7513.
 RUN apt-get install -y build-essential libgmp-dev && \

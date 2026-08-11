@@ -1,5 +1,5 @@
 #!/bin/bash -eux
-# Copyright 2025 Google LLC
+# copyright 2025 Google LLC
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -31,6 +31,7 @@ case $(uname -m) in
       # Use chromium's clang revision.
       export CC=$WORK/llvm-stage1/bin/clang
       export CXX=$WORK/llvm-stage1/bin/clang++
+      EXTRA_CMAKE_FLAGS=""
       ;; 
     aarch64)
       TARGET_TO_BUILD=AArch64
@@ -42,6 +43,16 @@ case $(uname -m) in
       ARCHITECTURE_DEPS="clang lld g++"
       export CC=clang
       export CXX=clang++
+      EXTRA_CMAKE_FLAGS=""
+      ;; 
+    riscv64)
+      TARGET_TO_BUILD=RISCV
+      #默认的clang17目前不支持编译libc++，故调整clang版本为20
+      ARCHITECTURE_DEPS="clang-20 lld-20 g++"
+      export CC=clang
+      export CXX=clang++
+      #编译过程会出现编译的clang版本和系统实际安装的clang版本不一致，导致编译失败，故关闭LIBCXX测试功能
+      EXTRA_CMAKE_FLAGS="-DLIBCXX_INCLUDE_TESTS=OFF -DLIBCXX_ENABLE_CLANG_TIDY=OFF"
       ;; 
     *)
       echo "Error: unsupported target $(uname -m)"
@@ -54,6 +65,10 @@ INTROSPECTOR_DEP_PACKAGES="texinfo bison flex"
 LLVM_DEP_PACKAGES="build-essential make ninja-build git python3 python3-setuptools binutils-dev zlib1g-dev $ARCHITECTURE_DEPS $INTROSPECTOR_DEP_PACKAGES"
 
 apt-get update && apt-get install -y $LLVM_DEP_PACKAGES --no-install-recommends
+
+if [ $(uname -m)=="riscv64" ]; then
+    export PATH="/usr/lib/llvm-20/bin:$PATH"
+fi
 
 # For manual bumping.
 # On each bump a full trial run for everything (fuzzing engines, sanitizers, 
@@ -126,30 +141,40 @@ cd $WORK/llvm-stage2
 
 if [[ -n "$FULL_LLVM_BUILD" ]]; then
   # Bootstrap libc++ so we can build llvm with it.
+  # 目前DLIBCXX编译静态库时会出现内存溢出的情况，故调整DLIBCXX为动态编译
   cmake -G "Ninja" \
-    -DLIBCXX_ENABLE_SHARED=OFF \
+    -DLIBCXX_ENABLE_SHARED=ON \
+    -DLIBCXX_ENABLE_STATIC=OFF \
     -DLIBCXX_ENABLE_STATIC_ABI_LIBRARY=ON \
-    -DLIBCXXABI_ENABLE_SHARED=OFF \
+    -DLIBCXXABI_ENABLE_SHARED=ON \
     -DCMAKE_BUILD_TYPE=Release \
     -DLLVM_ENABLE_RUNTIMES="libcxx;libcxxabi" \
     -DLLVM_TARGETS_TO_BUILD="$TARGET_TO_BUILD" \
     -DLLVM_BINUTILS_INCDIR="/usr/include/" \
     -DLIBCXXABI_USE_LLVM_UNWINDER=OFF \
+    $EXTRA_CMAKE_FLAGS \
     $LLVM_SRC/llvm
 
-  ninja runtimes -j $NPROC
-  ninja install-runtimes
-
+    ninja runtimes -j $NPROC
+    ninja install-runtimes
+  
   # Make libc++ discoverable by the linker.
-  export LIBRARY_PATH=/usr/local/lib/x86_64-unknown-linux-gnu/
+  # Make libc++ discoverable by the linker (build time).
+  export LIBRARY_PATH=/usr/local/lib/$(uname -m)-unknown-linux-gnu/
+  # Make libc++ discoverable at runtime for stage2 tblgen tools.
+  export LD_LIBRARY_PATH=/usr/local/lib/$(uname -m)-unknown-linux-gnu/:${LD_LIBRARY_PATH:-}
+  # Also register it system-wide so ld.so can find it without env vars.
+  echo "/usr/local/lib/$(uname -m)-unknown-linux-gnu/" > /etc/ld.so.conf.d/llvm-bootstrap-libcxx.conf
+  ldconfig
 fi
 
 # Note: LLVM_ENABLE_LIBCXX=ON doesn't break the build even if libcxx doesn't
 # exist.
 cmake -G "Ninja" \
-  -DLIBCXX_ENABLE_SHARED=OFF \
+  -DLIBCXX_ENABLE_SHARED=ON \
+  -DLIBCXX_ENABLE_STATIC=OFF \
   -DLIBCXX_ENABLE_STATIC_ABI_LIBRARY=ON \
-  -DLIBCXXABI_ENABLE_SHARED=OFF \
+  -DLIBCXXABI_ENABLE_SHARED=ON \
   -DLLVM_ENABLE_LIBCXX=ON \
   -DLLVM_ENABLE_WARNINGS=OFF \
   -DCMAKE_BUILD_TYPE=Release \
@@ -158,10 +183,12 @@ cmake -G "Ninja" \
   -DLLVM_ENABLE_PROJECTS="clang;lld" \
   -DLLVM_BINUTILS_INCDIR="/usr/include/" \
   -DLIBCXXABI_USE_LLVM_UNWINDER=OFF \
+  $EXTRA_CMAKE_FLAGS \
   $LLVM_SRC/llvm
 
 ninja -j $NPROC
 ninja install
+
 rm -rf $WORK/llvm-stage1 $WORK/llvm-stage2
 
 # libFuzzer sources.
@@ -237,7 +264,7 @@ function free_disk_space {
       /usr/local/lib/cmake/
 }
 
-if [ "$TARGET_TO_BUILD" == "AArch64" ]
+if [ "$TARGET_TO_BUILD" == "AArch64" ] || [ "$TARGET_TO_BUILD" == "RISCV" ]
 then
   free_disk_space
   # Exit now on AArch64. We don't need to rebuild libc++ because on AArch64 we
@@ -257,7 +284,7 @@ function cmake_libcxx {
       -DLLVM_TARGETS_TO_BUILD="$TARGET_TO_BUILD" \
       -DLLVM_ENABLE_RUNTIMES="libcxx;libcxxabi" \
       -DLLVM_BINUTILS_INCDIR="/usr/include/" \
-      $extra_args \
+      $EXTRA_CMAKE_FLAGS \
       -S $LLVM_SRC/runtimes
 }
 
@@ -281,7 +308,6 @@ cd $WORK/msan
 cat <<EOF > $WORK/msan/ignorelist.txt
 fun:__gxx_personality_*
 EOF
-
 cmake_libcxx \
     -DLLVM_USE_SANITIZER=Memory \
     -DCMAKE_INSTALL_PREFIX=/usr/msan/ \
@@ -292,3 +318,4 @@ ninja install-cxx
 rm -rf $WORK/msan
 
 free_disk_space
+

@@ -25,24 +25,52 @@ OSS_FUZZ_DIR = os.environ.get(
     'OSS_FUZZ_DIR', os.path.abspath(os.path.dirname(os.path.dirname(__file__))))
 BUILD_DIR = os.path.join(OSS_FUZZ_DIR, 'build')
 
-BASE_RUNNER_IMAGE = 'gcr.io/oss-fuzz-base/base-runner'
+import platform
 
-BASE_IMAGES = {
-    'generic': [
-        'gcr.io/oss-fuzz-base/base-image',
-        'gcr.io/oss-fuzz-base/base-clang',
-        'gcr.io/oss-fuzz-base/base-builder',
-        BASE_RUNNER_IMAGE,
-        'gcr.io/oss-fuzz-base/base-runner-debug',
-    ],
-    'go': ['gcr.io/oss-fuzz-base/base-builder-go'],
-    'javascript': ['gcr.io/oss-fuzz-base/base-builder-javascript'],
-    'jvm': ['gcr.io/oss-fuzz-base/base-builder-jvm'],
-    'python': ['gcr.io/oss-fuzz-base/base-builder-python'],
-    'rust': ['gcr.io/oss-fuzz-base/base-builder-rust'],
-    'ruby': ['gcr.io/oss-fuzz-base/base-builder-ruby'],
-    'swift': ['gcr.io/oss-fuzz-base/base-builder-swift'],
-}
+# 获取当前系统架构并统一转为小写进行比较
+current_arch = platform.machine().lower()
+
+# 如果系统不是 RISC-V 架构，则定义以下参数
+if not current_arch.startswith('riscv'):
+    BASE_RUNNER_IMAGE = 'gcr.io/oss-fuzz-base/base-runner'
+
+    BASE_IMAGES = {
+        'generic': [
+            'gcr.io/oss-fuzz-base/base-image',
+            'gcr.io/oss-fuzz-base/base-clang',
+            'gcr.io/oss-fuzz-base/base-builder',
+            BASE_RUNNER_IMAGE,
+            'gcr.io/oss-fuzz-base/base-runner-debug',
+        ],
+        'go': ['gcr.io/oss-fuzz-base/base-builder-go'],
+        'javascript': ['gcr.io/oss-fuzz-base/base-builder-javascript'],
+        'jvm': ['gcr.io/oss-fuzz-base/base-builder-jvm'],
+        'python': ['gcr.io/oss-fuzz-base/base-builder-python'],
+        'rust': ['gcr.io/oss-fuzz-base/base-builder-rust'],
+        'ruby': ['gcr.io/oss-fuzz-base/base-builder-ruby'],
+        'swift': ['gcr.io/oss-fuzz-base/base-builder-swift'],
+    }
+else:
+    # 可选：为 RISC-V 架构定义替代镜像或留空处理
+    print(f"为系统 RISC-V 架构 ({current_arch})重新定义基础镜像")
+    BASE_RUNNER_IMAGE = 'zhangzhang1/oss-fuzz-base-runner:riscv64'
+    BASE_IMAGES = {
+      'generic': [
+          'zhangzhang1/oss-fuzz-base-image:riscv64',
+          'zhangzhang1/oss-fuzz-base-clang:riscv64',
+          'zhangzhang1/oss-fuzz-base-builder:riscv64',
+           BASE_RUNNER_IMAGE,
+          'zhangzhang1/oss-fuzz-base-runner-debug:riscv64',
+        ],
+        'go': ['zhangzhang1/oss-fuzz-base-builder-go'],
+        'javascript': ['zhangzhang1/oss-fuzz-base-builder-javascript'],
+        'jvm': ['zhangzhang1/oss-fuzz-base-builder-jvm'],
+        'python': ['zhangzhang1/oss-fuzz-base-builder-python'],
+        'rust': ['zhangzhang1/oss-fuzz-base-builder-rust'],
+        'ruby': ['zhangzhang1/oss-fuzz-base-builder-ruby'],
+        'swift': ['zhangzhang1/oss-fuzz-base-builder-swift'],
+    }
+
 
 PROJECT_LANGUAGE_REGEX = re.compile(r'\s*language\s*:\s*([^\s]+)')
 BASE_OS_VERSION_REGEX = re.compile(r'\s*base_os_version\s*:\s*([^\s]+)')

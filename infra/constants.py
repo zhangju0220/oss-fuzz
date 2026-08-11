@@ -45,5 +45,5 @@ SANITIZERS = [
     'introspector',
     'hwaddress',
 ]
-ARCHITECTURES = ['i386', 'x86_64', 'aarch64']
+ARCHITECTURES = ['i386', 'x86_64', 'aarch64', 'riscv64']
 ENGINES = ['libfuzzer', 'afl', 'honggfuzz', 'centipede', 'none', 'wycheproof']
